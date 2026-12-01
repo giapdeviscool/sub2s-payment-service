@@ -1,0 +1,59 @@
+# Local stack: PostgreSQL, persistent RSA keys and the Go API with Swagger UI.
+services:
+  app:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # PG variables avoid embedding unescaped credentials in a connection URI.
+      # Override the host-side DATABASE_URL from .env inside the container.
+      DATABASE_URL: "host=db port=5432 sslmode=disable"
+      PGUSER: ${POSTGRES_USER:-sub2s}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-sub2s}
+      PGDATABASE: ${POSTGRES_DB:-sub2s}
+      HOST: ${HOST:-0.0.0.0}
+      PORT: "${PORT:-8099}"
+      SESSION_PRIVATE_KEY_PATH: ${SESSION_PRIVATE_KEY_PATH:-/app/keys/private.key}
+      SESSION_PUBLIC_KEY_PATH: ${SESSION_PUBLIC_KEY_PATH:-/app/keys/public.key}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${PORT:-8099}:${PORT:-8099}"
+    volumes:
+      - .:/app
+      - session_keys:/app/keys
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${PORT:-8099}/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 20s
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sub2s}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sub2s}
+      POSTGRES_DB: ${POSTGRES_DB:-sub2s}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
+  session_keys:

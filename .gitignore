@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+/keys/
+/bin/
+/coverage/

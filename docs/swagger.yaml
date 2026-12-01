@@ -1,0 +1,568 @@
+basePath: /
+definitions:
+  client.CreateRequest:
+    properties:
+      allowedOrigins:
+        example:
+        - https://example.com
+        items:
+          type: string
+        type: array
+      name:
+        example: My application
+        maxLength: 100
+        minLength: 1
+        type: string
+      userId:
+        description: Optional owner UUID. Only admins can assign another owner.
+        format: uuid
+        type: string
+      webhookUrl:
+        example: https://example.com/webhooks/payments
+        maxLength: 255
+        type: string
+    required:
+    - name
+    - webhookUrl
+    type: object
+  client.Created:
+    properties:
+      allowedOrigins:
+        items:
+          type: string
+        type: array
+      clientId:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      name:
+        type: string
+      secretKey:
+        type: string
+      userId:
+        type: string
+      webhookSecret:
+        type: string
+      webhookUrl:
+        type: string
+    type: object
+  client.ListResponse:
+    properties:
+      clients:
+        items:
+          $ref: '#/definitions/client.Listed'
+        type: array
+    type: object
+  client.Listed:
+    properties:
+      allowedOrigins:
+        items:
+          type: string
+        type: array
+      clientId:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      name:
+        type: string
+      user:
+        allOf:
+        - $ref: '#/definitions/client.Owner'
+        description: |-
+          A non-nil pointer to nil produces user:null for an admin's unowned client;
+          nil omits user entirely for the legacy developer response.
+      userId:
+        type: string
+      webhookUrl:
+        type: string
+    type: object
+  client.Owner:
+    properties:
+      username:
+        type: string
+    type: object
+  client.Rotated:
+    properties:
+      clientId:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      secretKey:
+        type: string
+    type: object
+  client.UpdateRequest:
+    properties:
+      allowedOrigins:
+        example:
+        - https://example.com
+        items:
+          type: string
+        type: array
+      isActive:
+        example: true
+        type: boolean
+      name:
+        example: My application
+        maxLength: 100
+        minLength: 1
+        type: string
+      userId:
+        description: Optional new owner UUID. Only admins can change ownership.
+        format: uuid
+        type: string
+      webhookUrl:
+        example: https://example.com/webhooks/payments
+        maxLength: 255
+        type: string
+    type: object
+  client.View:
+    properties:
+      allowedOrigins:
+        items:
+          type: string
+        type: array
+      clientId:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      name:
+        type: string
+      userId:
+        type: string
+      webhookUrl:
+        type: string
+    type: object
+  health.Health:
+    properties:
+      message:
+        type: string
+      status:
+        type: string
+    type: object
+  httpx.Envelope:
+    properties:
+      code:
+        type: string
+      data: {}
+      message:
+        type: string
+      requestId:
+        type: string
+      status:
+        type: string
+      statusCode:
+        type: integer
+    type: object
+  httpx.LegacyEnvelope:
+    properties:
+      data: {}
+      message:
+        type: string
+      status:
+        example: success
+        type: string
+      statusCode:
+        example: 200
+        type: integer
+    type: object
+  session.LoginRequest:
+    properties:
+      password:
+        example: your-local-password
+        format: password
+        type: string
+      username:
+        example: admin
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  session.LoginResponse:
+    properties:
+      token:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Implemented endpoints for service health, dashboard login and client
+    management.
+  title: Sub2s Payment Service API
+  version: "1.0"
+paths:
+  /:
+    get:
+      description: Returns the service message without checking the database. Use
+        /health for database readiness.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/health.Health'
+      summary: Service status
+      tags:
+      - Health
+  /api/v1/admin/clients:
+    get:
+      description: Admins see all applications with owner details. Developers see
+        only their applications; the user field is omitted. Credentials are not returned.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpx.LegacyEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/client.ListResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List client applications
+      tags:
+      - Clients
+    post:
+      consumes:
+      - application/json
+      description: Developers own applications they create. Admins may assign userId.
+        Save secretKey and webhookSecret from this response; they are not returned
+        by list/update.
+      parameters:
+      - description: Client application
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/client.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpx.LegacyEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/client.Created'
+              type: object
+        "400":
+          description: Bad Request
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "404":
+          description: Not Found
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Register a client application
+      tags:
+      - Clients
+  /api/v1/admin/clients/{id}:
+    put:
+      consumes:
+      - application/json
+      description: Only owners/admins can update an application; only admins can change
+        userId. Omitted fields are preserved and null values are rejected. The path
+        id is the internal UUID, not the public clientId credential.
+      parameters:
+      - description: Internal client application UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/client.UpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpx.LegacyEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/client.View'
+              type: object
+        "400":
+          description: Bad Request
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "403":
+          description: Forbidden
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "404":
+          description: Not Found
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Update a client application
+      tags:
+      - Clients
+  /api/v1/admin/clients/{id}/regenerate-key:
+    post:
+      description: Only owners/admins can rotate the key. The previous secret stops
+        working immediately. Save the new secretKey from this response. The path id
+        is the internal UUID.
+      parameters:
+      - description: Internal client application UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpx.LegacyEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/client.Rotated'
+              type: object
+        "400":
+          description: Bad Request
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "403":
+          description: Forbidden
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "404":
+          description: Not Found
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Regenerate a client secret key
+      tags:
+      - Clients
+  /api/v1/admin/login:
+    post:
+      consumes:
+      - application/json
+      description: Returns an RS256 JWT valid for 24 hours in data.token. Use it as
+        Bearer <token> in Authorize.
+      parameters:
+      - description: Dashboard credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/session.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpx.LegacyEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/session.LoginResponse'
+              type: object
+        "400":
+          description: Bad Request
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.LegacyEnvelope'
+      summary: Dashboard login
+      tags:
+      - Session
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/health.Health'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Request-Id:
+              description: Request identifier
+              type: string
+          schema:
+            $ref: '#/definitions/httpx.Envelope'
+      summary: Check database readiness
+      tags:
+      - Health
+securityDefinitions:
+  BearerAuth:
+    description: Enter Bearer followed by a space and the token returned by POST /api/v1/admin/login.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
